@@ -109,6 +109,35 @@ jobs:
         uses: actions/upload-artifact@v4
         with: { name: android-smoke, path: test-out/ }
 
+  windows-smoke:
+    needs: [windows]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: ReelCutter-Windows, path: dist }
+      - name: Run ReelCutter.exe and test
+        shell: pwsh
+        run: |
+          Expand-Archive dist/ReelCutter-Windows.zip -DestinationPath dist
+          choco install ffmpeg -y --no-progress | Out-Null
+          $env:Path = "C:\ProgramData\chocolatey\bin;" + $env:Path
+          curl.exe -sL -o test/fatiha.mp3 https://download.quranicaudio.com/quran/mishaari_raashid_al_3afaasee/001.mp3
+          ffmpeg -v error -y -f lavfi -i testsrc2=s=1920x1080:r=30 -i test/fatiha.mp3 -t 12.5 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac test/fatiha_short.mp4
+          $p = Start-Process dist/ReelCutter-Windows/ReelCutter.exe -PassThru
+          Start-Sleep 12
+          $proc = Get-Process -Id $p.Id -ErrorAction SilentlyContinue
+          if (-not $proc) { throw "ReelCutter.exe exited" }
+          "window title: '" + $proc.MainWindowTitle + "'"
+          Get-Process msedgewebview2 -ErrorAction SilentlyContinue | Select-Object -First 3 Id,ProcessName | Format-Table
+          (Invoke-WebRequest http://127.0.0.1:47831/api/ping -UseBasicParsing).Content
+          pip install -q playwright
+          python test/win_smoke.py
+          if ($LASTEXITCODE -ne 0) { throw "smoke test failed" }
+          Get-ChildItem "$env:USERPROFILE\Videos\ReelCutter" | Format-Table Name,Length
+          ffprobe -v error -show_entries stream=codec_name,width,height,duration -of compact (Get-ChildItem "$env:USERPROFILE\Videos\ReelCutter\*.mp4" | Select-Object -First 1).FullName
+
   release:
     needs: [windows, android]
     runs-on: ubuntu-latest
