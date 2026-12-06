@@ -18,13 +18,6 @@ async def main():
     if not info['booted']: ok = False
     await pg.screenshot(path='test-out/android_boot.png')
     # load a test episode through the network (adb reverse) and run the full flow
-    res = await pg.evaluate("""async () => {
-      const blob = await (await fetch('http://127.0.0.1:8000/fatiha_short.mp4')).blob();
-      const file = new File([blob], 'episode.mp4', {type:'video/mp4'});
-      await new Promise(r => { const i = document.getElementById('fileVideo'); const dt = new DataTransfer(); dt.items.add(file); i.files = dt.files; r(); });
-      document.getElementById('msgNew')?.click();   // opens chooser; we bypass it below
-      return 'ok';
-    }""")
     # bypass native chooser: call internal API directly
     r = await pg.evaluate("""async () => {
       const blob = await (await fetch('http://127.0.0.1:8000/fatiha_short.mp4')).blob();
