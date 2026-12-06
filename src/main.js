@@ -70,8 +70,10 @@ const S = {
 const vid = $('#vid'), stage = $('#stage'), sctx = stage.getContext('2d');
 const curReel = () => S.project?.reels.find(r => r.id === S.reelId) || null;
 const srcDur = () => S.project?.source?.duration || vid.duration || 0;
-const ASPECTS = { '9:16': [9, 16], '1:1': [1, 1], '4:5': [4, 5], '16:9': [16, 9] };
-function outDims(aspect, short) { const [a, b] = ASPECTS[aspect] || [9, 16]; let W, H; if (a <= b) { W = short; H = short * b / a; } else { H = short; W = short * a / b; } return { W: Math.round(W / 2) * 2, H: Math.round(H / 2) * 2 }; }
+const ASPECTS = { '9:16': [9, 16], '16:9': [16, 9], '1:1': [1, 1], '4:5': [4, 5], '5:4': [5, 4], '3:4': [3, 4], '4:3': [4, 3], '2:3': [2, 3], '3:2': [3, 2], '21:9': [21, 9], '2.35:1': [2.35, 1], 'orig': null };
+const ASPECT_LABEL = a => a === 'orig' ? 'الأصلي' : a;
+function aspectWH(aspect) { if (aspect === 'orig') { const s = S.project?.source; return s?.width && s?.height ? [s.width, s.height] : [16, 9]; } return ASPECTS[aspect] || [9, 16]; }
+function outDims(aspect, short) { const [a, b] = aspectWH(aspect); let W, H; if (a <= b) { W = short; H = short * b / a; } else { H = short; W = short * a / b; } const k = Math.min(1, 4096 / Math.max(W, H)); W *= k; H *= k; return { W: Math.round(W / 2) * 2, H: Math.round(H / 2) * 2 }; }
 
 const reelDur = r => r.clips.reduce((a, c) => a + (c.out - c.in), 0);
 function clipStarts(r) { const a = []; let t = 0; for (const c of r.clips) { a.push(t); t += c.out - c.in; } return a; }
@@ -328,14 +330,14 @@ function frame() {
 ['seeked', 'loadeddata', 'pause', 'play'].forEach(e => vid.addEventListener(e, requestDraw));
 function sizeStage() {
   const wrap = $('#stageWrap'), r = curReel();
-  const [a, b] = S.mode === 'reel' && r ? ASPECTS[r.aspect] : [16, 9];
+  const [a, b] = S.mode === 'reel' && r ? aspectWH(r.aspect) : [16, 9];
   const aw = wrap.clientWidth - 24, ah = wrap.clientHeight - 24;
   let w = aw, h = aw * b / a; if (h > ah) { h = ah; w = ah * a / b; }
   w = Math.max(40, Math.floor(w)); h = Math.max(40, Math.floor(h));
   stage.style.width = w + 'px'; stage.style.height = h + 'px';
   const dpr = Math.min(2, devicePixelRatio || 1), cw = Math.round(w * dpr), ch = Math.round(h * dpr);
   if (stage.width !== cw || stage.height !== ch) { stage.width = cw; stage.height = ch; }
-  $('#aspectLbl').textContent = S.mode === 'reel' && r ? r.aspect : '';
+  $('#aspectLbl').textContent = S.mode === 'reel' && r ? ASPECT_LABEL(r.aspect) : '';
   requestDraw();
 }
 const drawVid = (c, dx, dy, dw, dh) => { if (vid.readyState >= 2) c.drawImage(vid, dx, dy, dw, dh); };
@@ -829,7 +831,7 @@ function renderLib() {
   if (S.lib === 'reels') {
     if (!S.project.reels.length) { L.innerHTML = `<div class="empty">لسه مفيش ريلز.<br>في وضع «تقطيع الحلقة» حدد <span class="kbd">بداية</span> و <span class="kbd">نهاية</span> واضغط <span class="kbd">ريل جديد</span>.</div>`; return; }
     S.project.reels.forEach((q, i) => {
-      const d = html(`<div class="card ${q.id === S.reelId ? 'sel' : ''}"><span class="sw" style="background:${COLORS[i % COLORS.length]}"></span><div class="info"><div class="nm">${esc(q.name)}</div><div class="meta mono">${fmt(q.clips[0].in, 0)} · ${fmt(reelDur(q))} · ${q.aspect}${capTrack(q)?.items.length ? ' · CC' : ''}</div></div><input type="checkbox" title="ضمن التصدير" ${q.include ? 'checked' : ''}></div>`);
+      const d = html(`<div class="card ${q.id === S.reelId ? 'sel' : ''}"><span class="sw" style="background:${COLORS[i % COLORS.length]}"></span><div class="info"><div class="nm">${esc(q.name)}</div><div class="meta mono">${fmt(q.clips[0].in, 0)} · ${fmt(reelDur(q))} · ${ASPECT_LABEL(q.aspect)}${capTrack(q)?.items.length ? ' · CC' : ''}</div></div><input type="checkbox" title="ضمن التصدير" ${q.include ? 'checked' : ''}></div>`);
       d.onclick = e => { if (e.target.type === 'checkbox') return; selectReel(q.id, S.mode === 'reel' || e.detail >= 2); if (S.mode === 'episode') setT(q.clips[0].in); };
       d.ondblclick = () => selectReel(q.id, true);
       d.querySelector('input').onchange = e => { q.include = e.target.checked; save(); };
@@ -968,7 +970,7 @@ function reelProps(P, r, title) {
   title.textContent = r.name;
   const nm = html(`<div class="row"><label>اسم الريل</label><input value="${esc(r.name)}" style="flex:1"></div>`); nm.querySelector('input').oninput = e => { r.name = e.target.value; save(); renderLib(); };
   P.append(sect('الريل', nm, html(`<div class="row"><label>المدة</label><span class="mono">${fmt(reelDur(r), 2)}</span><span class="muted">${r.clips.length > 1 ? r.clips.length + ' مقاطع' : ''}</span></div>`)));
-  P.append(sect('الإطار', segRow('المقاس', Object.keys(ASPECTS).map(a => [a, a]), r.aspect, v => { r.aspect = v; sizeStage(); }),
+  P.append(sect('الإطار', segRow('المقاس', Object.keys(ASPECTS).map(a => [a, ASPECT_LABEL(a)]), r.aspect, v => { r.aspect = v; sizeStage(); renderLib(); }),
     segRow('الصورة', [['cover', 'ملء'], ['contain', 'كاملة']], r.fit, v => r.fit = v), segRow('الخلفية', [['blur', 'ضبابية'], ['color', 'لون']], r.bg, v => r.bg = v),
     r.bg === 'color' && colorRow('لون الخلفية', r.bgColor, v => r.bgColor = v),
     rangeRow('زوم', r.zoom, 0.3, 4, 0.01, v => r.zoom = v, v => v.toFixed(2) + 'x'), rangeRow('أفقي', r.panX, -1, 1, 0.005, v => r.panX = v, v => Math.round(v * 100)), rangeRow('رأسي', r.panY, -1, 1, 0.005, v => r.panY = v, v => Math.round(v * 100))));
