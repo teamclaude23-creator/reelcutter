@@ -35,6 +35,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        WebView.setWebContentsDebuggingEnabled(true);
         web = new WebView(this);
         setContentView(web);
         WebSettings s = web.getSettings();
