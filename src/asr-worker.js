@@ -54,8 +54,11 @@ self.onmessage = async ({ data }) => {
       if (data.language) opts.language = data.language;
       let out;
       try { out = await asr(data.audio, opts); }
-      catch (e) { // models without alignment heads: fall back to segment timestamps
-        out = await asr(data.audio, { ...opts, return_timestamps: true }); out.segmentLevel = true;
+      catch (e) { out = null; }
+      const good = out && (out.chunks || []).some(c => c.timestamp && c.timestamp[0] != null && String(c.text).trim());
+      if (!good) { // fall back to segment timestamps; words get spread evenly inside each segment
+        const seg = await asr(data.audio, { ...opts, return_timestamps: true });
+        if ((seg.chunks || []).length || !out) { out = seg; out.segmentLevel = true; }
       }
       postMessage({ type: 'result', id, text: out.text, chunks: out.chunks || [], segmentLevel: !!out.segmentLevel });
     }

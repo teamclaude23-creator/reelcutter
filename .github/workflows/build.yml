@@ -71,7 +71,7 @@ jobs:
           cd win && cp -r ../web web && go build -o ../rc-linux . && cd ..
           # sample 1: real recitation (Al-Fatiha). sample 2: synthetic Arabic speech
           curl -sL -m 60 -o test/fatiha.mp3 https://download.quranicaudio.com/quran/mishaari_raashid_al_3afaasee/001.mp3 || true
-          if [ -s test/fatiha.mp3 ]; then ffmpeg -v error -y -f lavfi -i color=c=0x203040:s=1280x720:r=30 -i test/fatiha.mp3 -shortest -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac test/fatiha.mp4; fi
+          if [ -s test/fatiha.mp3 ]; then ffmpeg -v error -y -f lavfi -i color=c=0x203040:s=1280x720:r=30 -i test/fatiha.mp3 -shortest -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac test/fatiha.mp4; ffmpeg -v error -y -i test/fatiha.mp4 -t 12.5 -c copy test/fatiha_short.mp4; fi
           echo 'مرحبا بكم في حلقة جديدة من البودكاست. نتحدث اليوم عن أهمية الصبر في حياة الإنسان، وكيف يساعدنا على تجاوز الصعوبات.' > test/speech.txt
           espeak-ng -v ar -s 140 -w test/speech.wav -f test/speech.txt
           ffmpeg -v error -y -f lavfi -i color=c=0x402030:s=1280x720:r=30 -i test/speech.wav -shortest -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac test/speech.mp4

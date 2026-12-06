@@ -5,9 +5,10 @@ from playwright.async_api import async_playwright
 
 QUALITIES = sys.argv[1].split(',') if len(sys.argv) > 1 else ['fast']
 OUT = os.path.abspath('test-out'); os.makedirs(OUT, exist_ok=True)
-SAMPLES = [s for s in ['test/fatiha.mp4', 'test/speech.mp4'] if os.path.exists(s)]
+SAMPLES = [s for s in ['test/fatiha.mp4', 'test/fatiha_short.mp4', 'test/speech.mp4'] if os.path.exists(s)]
 REF = {
-  'fatiha.mp4': 'بسم الله الرحمن الرحيم الحمد لله رب العالمين الرحمن الرحيم مالك يوم الدين إياك نعبد وإياك نستعين اهدنا الصراط المستقيم صراط الذين أنعمت عليهم غير المغضوب عليهم ولا الضالين',
+  'fatiha.mp4': 'أعوذ بالله من الشيطان الرجيم بسم الله الرحمن الرحيم الحمد لله رب العالمين الرحمن الرحيم مالك يوم الدين إياك نعبد وإياك نستعين اهدنا الصراط المستقيم صراط الذين أنعمت عليهم غير المغضوب عليهم ولا الضالين',
+  'fatiha_short.mp4': 'أعوذ بالله من الشيطان الرجيم بسم الله الرحمن الرحيم',
   'speech.mp4': open('test/speech.txt', encoding='utf-8').read() if os.path.exists('test/speech.txt') else '',
 }
 
@@ -51,12 +52,12 @@ async def main():
         t0 = time.time()
         res = await pg.evaluate("""async (q) => {
           const r = RC.S.project.reels[RC.S.project.reels.length-1];
-          RC.S.transcript = {words:[], ranges:[]};
+          RC.S.transcript = {words:[], ranges:[]}; window.__asrLog = [];
           let dev = '';
           await RC.transcribe(r.clips.map(c=>[c.in, c.out]), {quality:q, lang:'arabic'}, p => { if (p.device) dev = p.device; });
           RC.buildCaptions(r); RC.save();
           const caps = r.tracks.find(t=>t.kind==='caption');
-          return { dev, words: RC.S.transcript.words, caps: caps ? caps.items.map(c=>({s:c.start, d:c.dur, t:c.text})) : [] };
+          return { dev, log: window.__asrLog, words: RC.S.transcript.words, caps: caps ? caps.items.map(c=>({s:c.start, d:c.dur, t:c.text})) : [] };
         }""", q)
         el = time.time() - t0
         hyp = ' '.join(w['t'] for w in res['words'])
@@ -66,7 +67,7 @@ async def main():
         report += [f'## {name} · quality={q} · device={res["dev"]} · {el:.0f}s', '',
                    f'- words: {len(res["words"])}, captions: {len(res["caps"])}, timestamps monotonic: {mono}',
                    f'- WER vs reference: {e:.1%}' if e is not None else '- (no reference)', '',
-                   '**Transcript:** ' + hyp, '', '**Word timings (first 12):** ' + ', '.join(f'{w["t"]}@{w["s"]:.2f}-{w["e"]:.2f}' for w in res['words'][:12]), '',
+                   '**Transcript:** ' + hyp, '', '**Raw model output:** ' + json.dumps(res.get('log'), ensure_ascii=False)[:600], '', '**Word timings (first 12):** ' + ', '.join(f'{w["t"]}@{w["s"]:.2f}-{w["e"]:.2f}' for w in res['words'][:12]), '',
                    '**Captions (first 8):** ' + ' | '.join(f'[{c["s"]:.2f}+{c["d"]:.2f}] {c["t"]}' for c in res['caps'][:8]), '']
         if not res['words']: ok_all = False
         await pg.evaluate("RC.setT(1.5); RC.setMode('reel')"); await pg.wait_for_timeout(1200)

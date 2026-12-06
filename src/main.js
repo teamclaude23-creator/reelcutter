@@ -669,10 +669,10 @@ async function transcribe(ranges, opt, onProg) {
       const w1 = Math.min(b, w0 + WIN), e1 = Math.min(srcDur(), w1 + (w1 < b ? 1.5 : 0.3)), s0 = Math.max(0, w0 - 0.3);
       onProg({ phase: 'run', p: done / total, device: loadRes.device });
       const audio = await decodeMono16k(s0, e1);
-      const res = await asrCall({ type: 'run', audio, language: opt.lang || null });
+      const res = await asrCall({ type: 'run', audio, language: opt.lang || null }); (window.__asrLog ||= []).push({ w0, text: res.text, n: res.chunks.length, seg: res.segmentLevel });
       const words = [];
       for (const ch of res.chunks) {
-        const [cs, ce] = ch.timestamp; if (cs == null) continue;
+        const [cs, ce] = ch.timestamp || []; if (cs == null) continue;
         const toks = res.segmentLevel ? ch.text.trim().split(/\s+/).filter(Boolean) : [ch.text.trim()];
         const end = ce ?? cs + 0.4, step = (end - cs) / Math.max(1, toks.length);
         toks.forEach((t, k) => { if (t) words.push({ t, s: s0 + cs + k * step, e: s0 + cs + (k + 1) * step }); });
