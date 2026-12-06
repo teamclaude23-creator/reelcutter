@@ -1179,6 +1179,6 @@ async function boot() {
   if (last) { const p = await DB.get('proj:' + last); if (p) { S.project = migrateProject(p); S.transcript = await DB.get('tr:' + last) || { words: [], ranges: [] }; } }
   if (S.fonts[0]) ensureFont(S.fonts[0].v[0].f);
   setMode('episode');
-  window.RC = { S, exportReel, buildCaptions, relayoutCaptions, transcribe, decodeMono16k, applyTemplate, tplFromReel, save, setMode, selectReel, setT, refreshAll, asrCall };
+  window.RC = { S, newProjectFromFile, exportReel, buildCaptions, relayoutCaptions, transcribe, decodeMono16k, applyTemplate, tplFromReel, save, setMode, selectReel, setT, refreshAll, asrCall };
 }
 boot();
