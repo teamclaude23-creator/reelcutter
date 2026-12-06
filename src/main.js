@@ -677,13 +677,22 @@ async function transcribe(ranges, opt, onProg) {
         const end = ce ?? cs + 0.4, step = (end - cs) / Math.max(1, toks.length);
         toks.forEach((t, k) => { if (t) words.push({ t, s: s0 + cs + k * step, e: s0 + cs + (k + 1) * step }); });
       }
-      const keep = words.filter(w => w.s >= w0 - 0.15 && w.s < w1);
+      const keep = dropHallucinations(words).filter(w => w.s >= w0 - 0.15 && w.s < w1);
       S.transcript.words = S.transcript.words.filter(w => w.s < w0 || w.s >= w1).concat(keep).sort((x, y) => x.s - y.s);
       addRange(w0, w1); done += w1 - w0;
     }
   }
   await DB.set('tr:' + S.project.id, S.transcript);
   onProg({ phase: 'done', p: 1 });
+}
+// Whisper sometimes "hears" stock phrases in silence/music; drop those.
+const HALLUCINATIONS = ['اشتركوا في القناة', 'ترجمة نانسي قنقر', 'شكرا للمشاهدة', 'لا تنسوا الاشتراك', 'نانسي قنقر', 'Thanks for watching', 'Subtitles by'];
+function dropHallucinations(words) {
+  const norm = t => t.replace(/[\u064B-\u0652.،,!?؟]/g, '').trim();
+  const text = words.map(w => norm(w.t)).join(' ');
+  let out = words;
+  for (const h of HALLUCINATIONS) { const hw = h.split(' '); for (let i = 0; i + hw.length <= out.length; i++) if (hw.every((x, k) => norm(out[i + k].t) === x)) { out = out.slice(0, i).concat(out.slice(i + hw.length)); i--; } }
+  return text ? out : words;
 }
 function buildCaptions(r) {
   const st = r.capStyle, W = S.transcript?.words || [], caps = [];
