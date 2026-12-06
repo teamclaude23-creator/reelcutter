@@ -1,0 +1,14 @@
+node_modules/
+dist/
+test-out/
+win/web/
+android/app/src/main/assets/
+android/.gradle/
+android/app/build/
+*.mp4
+*.mp3
+*.wav
+rc-linux
+web/app.js
+web/asr-worker.js
+web/ort/

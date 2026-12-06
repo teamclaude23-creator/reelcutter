@@ -1,0 +1,100 @@
+name: Build & Test
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      asr_qualities:
+        description: 'ASR qualities to test (fast,medium,high)'
+        default: 'fast,high'
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Build web bundle
+        run: npm i --ignore-scripts --no-audit --no-fund -q && sh tools/build.sh
+      - uses: actions/setup-go@v5
+        with: { go-version: '1.24' }
+      - name: Build ReelCutter.exe
+        run: |
+          cd win && cp -r ../web web
+          go get github.com/jchv/go-webview2@latest && go mod tidy
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -ldflags "-H windowsgui -s -w" -o ../dist/ReelCutter-Windows/ReelCutter.exe .
+          cd ../dist && printf 'ReelCutter - Windows 10/11 x64\r\nRun ReelCutter.exe (no install needed).\r\nExported reels are saved to: Videos\\ReelCutter\r\n' > ReelCutter-Windows/README.txt
+          zip -qr ReelCutter-Windows.zip ReelCutter-Windows
+      - uses: actions/upload-artifact@v4
+        with: { name: ReelCutter-Windows, path: dist/ReelCutter-Windows.zip }
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Build web bundle
+        run: npm i --ignore-scripts --no-audit --no-fund -q && sh tools/build.sh
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - name: Build APK
+        run: |
+          mkdir -p android/app/src/main/assets && cp -r web android/app/src/main/assets/web
+          cd android && gradle assembleRelease --no-daemon -q
+          mkdir -p ../dist && cp app/build/outputs/apk/release/*.apk ../dist/ReelCutter.apk
+          $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)/apksigner verify --print-certs ../dist/ReelCutter.apk | head -3
+          $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)/aapt2 dump badging ../dist/ReelCutter.apk | head -5
+      - uses: actions/upload-artifact@v4
+        with: { name: ReelCutter-Android, path: dist/ReelCutter.apk }
+
+  test-asr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Build web bundle
+        run: npm i --ignore-scripts --no-audit --no-fund -q && sh tools/build.sh
+      - uses: actions/setup-go@v5
+        with: { go-version: '1.24' }
+      - name: Prepare
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q espeak-ng ffmpeg
+          pip install -q playwright
+          cd win && cp -r ../web web && go build -o ../rc-linux . && cd ..
+          # sample 1: real recitation (Al-Fatiha). sample 2: synthetic Arabic speech
+          curl -sL -m 60 -o test/fatiha.mp3 https://download.quranicaudio.com/quran/mishaari_raashid_al_3afaasee/001.mp3 || true
+          if [ -s test/fatiha.mp3 ]; then ffmpeg -v error -y -f lavfi -i color=c=0x203040:s=1280x720:r=30 -i test/fatiha.mp3 -shortest -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac test/fatiha.mp4; fi
+          echo 'مرحبا بكم في حلقة جديدة من البودكاست. نتحدث اليوم عن أهمية الصبر في حياة الإنسان، وكيف يساعدنا على تجاوز الصعوبات.' > test/speech.txt
+          espeak-ng -v ar -s 140 -w test/speech.wav -f test/speech.txt
+          ffmpeg -v error -y -f lavfi -i color=c=0x402030:s=1280x720:r=30 -i test/speech.wav -shortest -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac test/speech.mp4
+      - name: Run ASR + export test
+        run: python test/asr_ci.py "${{ github.event.inputs.asr_qualities || 'fast,high' }}"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: asr-test-report, path: test-out/ }
+
+  release:
+    needs: [windows, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: dist, merge-multiple: true }
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: ReelCutter (latest build)
+          prerelease: false
+          make_latest: true
+          overwrite_files: true
+          files: |
+            dist/ReelCutter-Windows.zip
+            dist/ReelCutter.apk

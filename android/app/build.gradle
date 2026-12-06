@@ -1,0 +1,15 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.reelcutter.app'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.reelcutter.app'
+        minSdk 29
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_11; targetCompatibility JavaVersion.VERSION_11 }
+    androidResources { noCompress 'woff2', 'js', 'wasm', 'mjs' }
+    buildTypes { release { minifyEnabled false; signingConfig signingConfigs.debug } }
+}
