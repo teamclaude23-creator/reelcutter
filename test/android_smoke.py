@@ -40,13 +40,13 @@ async def main():
     print('INFO', info)
     if '"booted":true' not in str(info): ok = False
     await c.shot('test-out/android_boot.png')
+    doc = await c.call('DOM.getDocument'); node = await c.call('DOM.querySelector', {'nodeId': doc['result']['root']['nodeId'], 'selector': '#fileVideo'})
+    sf = await c.call('DOM.setFileInputFiles', {'nodeId': node['result']['nodeId'], 'files': ['/sdcard/Android/data/com.reelcutter.app/files/episode.mp4']})
+    print('SETFILES', sf.get('error'))
     r = await c.ev("""(async () => {
-      const blob = await (await fetch('http://127.0.0.1:8000/fatiha_short.mp4')).blob();
-      const file = new File([blob], 'episode.mp4', {type:'video/mp4'});
-      const i = document.getElementById('fileVideo'); const dt = new DataTransfer(); dt.items.add(file); i.files = dt.files;
-      i.onchange = () => {}; // replace picker callback; call the app directly
-      document.getElementById('msgNew') && 0;
-      await (window.RC.newProjectFromFile ? RC.newProjectFromFile(file) : Promise.reject('no api'));
+      const file = document.getElementById('fileVideo').files[0];
+      if (!file) return 'no file';
+      await RC.newProjectFromFile(file);
       await new Promise(r=>setTimeout(r, 1500));
       const S = RC.S; S.mark = {in:0, out:Math.min(10, S.project.source.duration-0.1)}; document.getElementById('btnAddReel').click();
       await new Promise(r=>setTimeout(r, 500)); RC.setMode('reel'); await new Promise(r=>setTimeout(r, 1500));

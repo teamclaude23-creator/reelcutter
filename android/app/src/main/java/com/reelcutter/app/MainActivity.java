@@ -36,6 +36,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         WebView.setWebContentsDebuggingEnabled(true);
+        getExternalFilesDir(null); // creates Android/data/<pkg>/files (used by automated tests)
         web = new WebView(this);
         setContentView(web);
         WebSettings s = web.getSettings();

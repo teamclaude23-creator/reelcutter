@@ -6,6 +6,7 @@ adb reverse tcp:8000 tcp:8000
 python3 test/cors_server.py test >/dev/null 2>&1 &
 adb shell am start -n com.reelcutter.app/.MainActivity
 sleep 15
+adb push test/fatiha_short.mp4 /sdcard/Android/data/com.reelcutter.app/files/episode.mp4
 PID=$(adb shell pidof com.reelcutter.app | tr -d '\r')
 adb forward tcp:9222 localabstract:webview_devtools_remote_$PID
 python3 test/android_smoke.py; RC=$?

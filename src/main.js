@@ -1,4 +1,4 @@
-import { Input, Output, BlobSource, StreamTarget, Mp4OutputFormat, ALL_FORMATS, canEncodeAudio, CanvasSource, AudioBufferSource, VideoSampleSink, AudioBufferSink } from 'mediabunny';
+import { Input, Output, BlobSource, StreamTarget, Mp4OutputFormat, ALL_FORMATS, canEncodeAudio, canEncodeVideo, CanvasSource, AudioBufferSource, VideoSampleSink, AudioBufferSink } from 'mediabunny';
 
 /* ============================== utils ============================== */
 const $ = (s, r = document) => r.querySelector(s);
@@ -1071,6 +1071,10 @@ $('#btnProjects').onclick = projectsModal;
 const BITRATE = { 720: 6e6, 1080: 12e6, 1440: 20e6, 2160: 40e6 }, QF = { normal: 0.7, high: 1, max: 1.6 };
 let audioCodecP;
 const pickAudioCodec = () => audioCodecP ||= (async () => (await canEncodeAudio('aac', { numberOfChannels: 2, sampleRate: 48000 }).catch(() => false)) ? 'aac' : 'opus')();
+async function pickVideoCodec(W, H, bitrate) {
+  for (const c of ['avc', 'hevc', 'vp9', 'av1']) { try { if (await canEncodeVideo(c, { width: W, height: H, bitrate })) return c; } catch { } }
+  throw new Error(`الجهاز مش بيدعم تصدير فيديو بمقاس ${W}×${H}. جرّب دقة أقل.`);
+}
 const safeName = s => String(s).replace(/[\\/:*?"<>|#&'%]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'reel';
 
 async function mixAudio(reel, input, at) {
@@ -1107,10 +1111,12 @@ async function exportReel(reel, opt, onProg, ctl) {
   const vt = await input.getPrimaryVideoTrack(), at = await input.getPrimaryAudioTrack();
   if (!vt) throw new Error('مفيش فيديو في الملف');
   let fps = opt.fps; if (!fps) { try { fps = Math.round((await vt.computePacketStats(120)).averagePacketRate); } catch { } fps = clamp(fps || 30, 20, 60); }
-  const writer = await Host.openWriter(name);
-  const output = new Output({ format: new Mp4OutputFormat(), target: new StreamTarget(new WritableStream({ write: c => writer.write(c.position, c.data) }), { chunked: true, chunkSize: 4 * 1024 * 1024 }) });
+  let writer;
+  const output = new Output({ format: new Mp4OutputFormat(), target: new StreamTarget(new WritableStream({ write: async c => { writer ||= await Host.openWriter(name); return writer.write(c.position, c.data); } }), { chunked: true, chunkSize: 4 * 1024 * 1024 }) });
   const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H; const ctx = canvas.getContext('2d', { alpha: false });
-  const vsrc = new CanvasSource(canvas, { codec: 'avc', bitrate: Math.round((BITRATE[opt.res] || 12e6) * (QF[opt.quality] || 1) * (fps > 40 ? 1.4 : 1)), keyFrameInterval: 2 });
+  const vbr = Math.round((BITRATE[opt.res] || 12e6) * (QF[opt.quality] || 1) * (fps > 40 ? 1.4 : 1));
+  const vcodec = await pickVideoCodec(W, H, vbr);
+  const vsrc = new CanvasSource(canvas, { codec: vcodec, bitrate: vbr, keyFrameInterval: 2 });
   output.addVideoTrack(vsrc, { frameRate: fps });
   let asrc = null; if (at || reel.tracks.some(t => t.kind === 'audio')) { asrc = new AudioBufferSource({ codec: await pickAudioCodec(), bitrate: 192000 }); output.addAudioTrack(asrc); }
   await output.start();
@@ -1133,9 +1139,9 @@ async function exportReel(reel, opt, onProg, ctl) {
     }
     cur?.close(); nxt?.close(); await it.return?.();
   }
-  if (ctl.stopped) { await output.cancel(); await writer.close(); throw new Error('اتلغى'); }
-  vsrc.close(); await output.finalize(); const path = await writer.close();
-  return { name, path, W, H, fps };
+  if (ctl.stopped) { await output.cancel(); if (writer) await writer.close(); throw new Error('اتلغى'); }
+  vsrc.close(); await output.finalize(); const path = writer ? await writer.close() : name;
+  return { name, path, W, H, fps, vcodec };
 }
 function exportModal() {
   if (!S.project?.reels.length) return toast('مفيش ريلز للتصدير');
