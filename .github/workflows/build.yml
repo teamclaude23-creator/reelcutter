@@ -133,6 +133,7 @@ jobs:
           Get-Process msedgewebview2 -ErrorAction SilentlyContinue | Select-Object -First 3 Id,ProcessName | Format-Table
           (Invoke-WebRequest http://127.0.0.1:47831/api/ping -UseBasicParsing).Content
           pip install -q playwright
+          $env:PYTHONIOENCODING = "utf-8"
           python test/win_smoke.py
           if ($LASTEXITCODE -ne 0) { throw "smoke test failed" }
           Get-ChildItem "$env:USERPROFILE\Videos\ReelCutter" | Format-Table Name,Length
